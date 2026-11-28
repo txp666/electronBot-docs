@@ -1,0 +1,29 @@
+{
+  "sidebar.tutorialSidebar.doc.项目介绍": {
+    "message": "Project Overview"
+  },
+  "sidebar.tutorialSidebar.doc.入门指南": {
+    "message": "Getting Started"
+  },
+  "sidebar.tutorialSidebar.doc.PCB下单": {
+    "message": "Order PCBs"
+  },
+  "sidebar.tutorialSidebar.doc.零部件清单": {
+    "message": "Parts List"
+  },
+  "sidebar.tutorialSidebar.doc.焊接指南": {
+    "message": "Soldering Guide"
+  },
+  "sidebar.tutorialSidebar.doc.程序下载": {
+    "message": "Firmware Downloads"
+  },
+  "sidebar.tutorialSidebar.doc.组装教程": {
+    "message": "Assembly Guide"
+  },
+  "sidebar.tutorialSidebar.doc.使用说明": {
+    "message": "User Guide"
+  },
+  "sidebar.tutorialSidebar.doc.常见问题": {
+    "message": "FAQ"
+  }
+}

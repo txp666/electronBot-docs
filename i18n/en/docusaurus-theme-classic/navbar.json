@@ -1,0 +1,29 @@
+{
+  "item.label.开始制作": {
+    "message": "Build Guide"
+  },
+  "item.label.PCB下单": {
+    "message": "PCB Order"
+  },
+  "item.label.Bom清单": {
+    "message": "BOM"
+  },
+  "item.label.焊接指南": {
+    "message": "Soldering"
+  },
+  "item.label.程序下载": {
+    "message": "Firmware"
+  },
+  "item.label.组装教程": {
+    "message": "Assembly"
+  },
+  "item.label.使用说明": {
+    "message": "User Guide"
+  },
+  "item.label.在线调试": {
+    "message": "Console"
+  },
+  "item.label.购买套件": {
+    "message": "Buy a Kit"
+  }
+}

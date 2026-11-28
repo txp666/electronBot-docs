@@ -1,10 +1,12 @@
 import React from 'react';
 import Layout from '@theme/Layout';
 import BrowserOnly from '@docusaurus/BrowserOnly';
+import useDocusaurusContext from '@docusaurus/useDocusaurusContext';
 import { getMessages } from '@site/src/components/ElectronDebugger/messages';
 
 export default function Playground() {
-  const lang = 'zh';
+  const { i18n: { currentLocale } } = useDocusaurusContext();
+  const lang = currentLocale === 'en' ? 'en' : 'zh';
   const t = getMessages(lang);
 
   return (
@@ -14,7 +16,7 @@ export default function Playground() {
           <h1 style={{ marginBottom: 6, fontSize: '1.9rem' }}>{t.pageTitle}</h1>
           <p style={{ color: 'var(--ifm-color-emphasis-700)', marginBottom: 18 }}>{t.pageIntro}</p>
         </div>
-        <BrowserOnly fallback={<div style={{ textAlign: 'center', padding: 40 }}>Loading...</div>}>
+        <BrowserOnly fallback={<div style={{ textAlign: 'center', padding: 40 }}>{t.loading}</div>}>
           {() => {
             const ElectronDebugger = require('@site/src/components/ElectronDebugger').default;
             return <ElectronDebugger lang={lang} />;

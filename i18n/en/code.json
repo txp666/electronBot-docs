@@ -1,0 +1,62 @@
+{
+  "homepage.title": {
+    "message": "Open-Source ESP32 Robot"
+  },
+  "homepage.description": {
+    "message": "Build the ESP32 AI version of electronBot, an open-source desktop robot by Peng Zhihui, with step-by-step guides for makers and STEM educators."
+  },
+  "homepage.hero.build": {
+    "message": "Build your electronBot ⏱️"
+  },
+  "homepage.about.title": {
+    "message": "Meet electronBot"
+  },
+  "homepage.about.creator": {
+    "message": "Peng Zhihui"
+  },
+  "homepage.about.original": {
+    "message": "electronBot is an open-source desktop robot by {creator}, inspired by EVE from WALL-E. It displays images sent over USB. Each arm can roll and pitch, and the neck and waist each have one joint, for six degrees of freedom. Its modified servos report their joint angles."
+  },
+  "homepage.about.maintainer": {
+    "message": "Feiqi Xiaopeng"
+  },
+  "homepage.about.fork": {
+    "message": "This site covers the ESP32 version of electronBot with the Xiaozhi AI assistant, adapted by {maintainer}."
+  },
+  "homepage.about.capabilities": {
+    "message": "Xiaozhi adds Wi-Fi and 4G connectivity, offline voice wake-up, streaming conversations, multilingual speech recognition, speaker identification, large language models, customizable personas, and animated expressions on the LCD."
+  },
+  "homepage.about.learnMore": {
+    "message": "Learn more"
+  },
+  "homepage.about.parts": {
+    "message": "View the parts list"
+  },
+  "homepage.about.buyKit": {
+    "message": "Buy a kit"
+  },
+  "homepage.about.imageAlt": {
+    "message": "electronBot robot"
+  },
+  "homepage.features.title": {
+    "message": "electronBot features"
+  },
+  "homepage.features.desktop.title": {
+    "message": "Built for your desk"
+  },
+  "homepage.features.desktop.description": {
+    "message": "Six servos fit inside a compact body designed for desktop use."
+  },
+  "homepage.features.openSource.title": {
+    "message": "Open and customizable"
+  },
+  "homepage.features.openSource.description": {
+    "message": "Add sensors, change the enclosure, or develop new features to make the robot your own."
+  },
+  "homepage.features.stem.title": {
+    "message": "Hands-on STEM learning"
+  },
+  "homepage.features.stem.description": {
+    "message": "Build and program a robot while learning mechanics, electronics, coding, and 3D printing."
+  }
+}

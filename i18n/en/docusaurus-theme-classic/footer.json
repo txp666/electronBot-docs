@@ -1,0 +1,26 @@
+{
+  "link.title.文档": {
+    "message": "Docs"
+  },
+  "link.item.label.开始制作": {
+    "message": "Build Guide"
+  },
+  "link.title.社区": {
+    "message": "Community"
+  },
+  "link.item.label.B站": {
+    "message": "Bilibili"
+  },
+  "link.item.label.QQ群": {
+    "message": "QQ Group"
+  },
+  "link.title.更多": {
+    "message": "More"
+  },
+  "link.item.label.店铺": {
+    "message": "Store"
+  },
+  "link.item.label.GitHub 小智": {
+    "message": "Xiaozhi on GitHub"
+  }
+}

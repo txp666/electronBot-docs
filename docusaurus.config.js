@@ -7,11 +7,15 @@
 import {themes as prismThemes} from 'prism-react-renderer';
 
 // This runs in Node.js - Don't use client-side code here (browser APIs, JSX...)
+// Docusaurus sets the locale before loading the config for each build.
+const isEnglish = process.env.DOCUSAURUS_CURRENT_LOCALE === 'en';
 
 /** @type {import('@docusaurus/types').Config} */
 const config = {
-  title: 'electronBot-AI机器人',
-  tagline: '开源electronBot-AI机器人技术文档与分享',
+  title: isEnglish ? 'electronBot AI Robot' : 'electronBot-AI机器人',
+  tagline: isEnglish
+    ? 'Documentation for the open-source electronBot AI robot'
+    : '开源electronBot-AI机器人技术文档与分享',
   favicon: 'img/favicon.ico',
 
   // Set the production url of your site here
@@ -28,12 +32,13 @@ const config = {
   onBrokenLinks: 'warn',
   onBrokenMarkdownLinks: 'warn',
 
-  // Even if you don't use internationalization, you can use this field to set
-  // useful metadata like html lang. For example, if your site is Chinese, you
-  // may want to replace "en" with "zh-Hans".
   i18n: {
     defaultLocale: 'zh-Hans',
-    locales: ['zh-Hans'],
+    locales: ['zh-Hans', 'en'],
+    localeConfigs: {
+      'zh-Hans': {label: '简体中文'},
+      en: {label: 'English'},
+    },
   },
 
   presets: [
@@ -43,6 +48,7 @@ const config = {
       ({
         docs: {
           sidebarPath: './sidebars.js',
+          editLocalizedFiles: true,
           // Please change this to your repo.
           // Remove this to remove the "edit this page" links.
           editUrl:
@@ -127,6 +133,10 @@ const config = {
             to: '/playground',
             position: 'left',
             label: '在线调试',
+          },
+          {
+            type: 'localeDropdown',
+            position: 'right',
           },
           {
             href: 'https://github.com/txp666/electronBot-docs',

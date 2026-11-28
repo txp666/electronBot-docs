@@ -45,38 +45,38 @@ const DEFAULT_SIM_COLORS = {
   background: '#111827',
 };
 const COLOR_FIELDS = [
-  { key: 'head', label: '头部黑色' },
-  { key: 'body', label: '身体黑色' },
-  { key: 'shell', label: '外壳白色' },
-  { key: 'arms', label: '手臂外侧' },
-  { key: 'armInner', label: '手臂内侧' },
-  { key: 'base', label: '底座上层' },
-  { key: 'baseBottom', label: '底座下层' },
-  { key: 'screen', label: '屏幕底色' },
-  { key: 'background', label: '背景' },
+  { key: 'head', label: '头部黑色', labelEn: 'Head accents' },
+  { key: 'body', label: '身体黑色', labelEn: 'Body accents' },
+  { key: 'shell', label: '外壳白色', labelEn: 'Shell' },
+  { key: 'arms', label: '手臂外侧', labelEn: 'Outer arms' },
+  { key: 'armInner', label: '手臂内侧', labelEn: 'Inner arms' },
+  { key: 'base', label: '底座上层', labelEn: 'Upper base' },
+  { key: 'baseBottom', label: '底座下层', labelEn: 'Lower base' },
+  { key: 'screen', label: '屏幕底色', labelEn: 'Screen background' },
+  { key: 'background', label: '背景', labelEn: 'Scene background' },
 ];
 const EXPRESSIONS = [
-  { value: 'neutral', label: '平静', url: '/files/gifs/neutral.gif' },
-  { value: 'angry', label: '生气', url: '/files/gifs/angry.gif' },
-  { value: 'confident', label: '自信', url: '/files/gifs/confident.gif' },
-  { value: 'confused', label: '困惑', url: '/files/gifs/confused.gif' },
-  { value: 'cool', label: '酷', url: '/files/gifs/cool.gif' },
-  { value: 'crying', label: '哭泣', url: '/files/gifs/crying.gif' },
-  { value: 'delicious', label: '馋嘴', url: '/files/gifs/delicious.gif' },
-  { value: 'embarrassed', label: '尴尬', url: '/files/gifs/embarrassed.gif' },
-  { value: 'funny', label: '滑稽', url: '/files/gifs/funny.gif' },
-  { value: 'happy', label: '开心', url: '/files/gifs/happy.gif' },
-  { value: 'kissy', label: '亲亲', url: '/files/gifs/kissy.gif' },
-  { value: 'laughing', label: '大笑', url: '/files/gifs/laughing.gif' },
-  { value: 'loving', label: '喜爱', url: '/files/gifs/loving.gif' },
-  { value: 'relaxed', label: '放松', url: '/files/gifs/relaxed.gif' },
-  { value: 'sad', label: '悲伤', url: '/files/gifs/sad.gif' },
-  { value: 'shocked', label: '震惊', url: '/files/gifs/shocked.gif' },
-  { value: 'silly', label: '搞怪', url: '/files/gifs/silly.gif' },
-  { value: 'sleepy', label: '困倦', url: '/files/gifs/sleepy.gif' },
-  { value: 'surprised', label: '惊讶', url: '/files/gifs/surprised.gif' },
-  { value: 'thinking', label: '思考', url: '/files/gifs/thinking.gif' },
-  { value: 'winking', label: '眨眼', url: '/files/gifs/winking.gif' },
+  { value: 'neutral', label: '平静', labelEn: 'Neutral', url: '/files/gifs/neutral.gif' },
+  { value: 'angry', label: '生气', labelEn: 'Angry', url: '/files/gifs/angry.gif' },
+  { value: 'confident', label: '自信', labelEn: 'Confident', url: '/files/gifs/confident.gif' },
+  { value: 'confused', label: '困惑', labelEn: 'Confused', url: '/files/gifs/confused.gif' },
+  { value: 'cool', label: '酷', labelEn: 'Cool', url: '/files/gifs/cool.gif' },
+  { value: 'crying', label: '哭泣', labelEn: 'Crying', url: '/files/gifs/crying.gif' },
+  { value: 'delicious', label: '馋嘴', labelEn: 'Delicious', url: '/files/gifs/delicious.gif' },
+  { value: 'embarrassed', label: '尴尬', labelEn: 'Embarrassed', url: '/files/gifs/embarrassed.gif' },
+  { value: 'funny', label: '滑稽', labelEn: 'Funny', url: '/files/gifs/funny.gif' },
+  { value: 'happy', label: '开心', labelEn: 'Happy', url: '/files/gifs/happy.gif' },
+  { value: 'kissy', label: '亲亲', labelEn: 'Kissing', url: '/files/gifs/kissy.gif' },
+  { value: 'laughing', label: '大笑', labelEn: 'Laughing', url: '/files/gifs/laughing.gif' },
+  { value: 'loving', label: '喜爱', labelEn: 'Loving', url: '/files/gifs/loving.gif' },
+  { value: 'relaxed', label: '放松', labelEn: 'Relaxed', url: '/files/gifs/relaxed.gif' },
+  { value: 'sad', label: '悲伤', labelEn: 'Sad', url: '/files/gifs/sad.gif' },
+  { value: 'shocked', label: '震惊', labelEn: 'Shocked', url: '/files/gifs/shocked.gif' },
+  { value: 'silly', label: '搞怪', labelEn: 'Silly', url: '/files/gifs/silly.gif' },
+  { value: 'sleepy', label: '困倦', labelEn: 'Sleepy', url: '/files/gifs/sleepy.gif' },
+  { value: 'surprised', label: '惊讶', labelEn: 'Surprised', url: '/files/gifs/surprised.gif' },
+  { value: 'thinking', label: '思考', labelEn: 'Thinking', url: '/files/gifs/thinking.gif' },
+  { value: 'winking', label: '眨眼', labelEn: 'Winking', url: '/files/gifs/winking.gif' },
 ];
 const PARAM_CONFIGS = [
   { k: 'steps', min: 1, max: 10, step: 1 },
@@ -127,10 +127,10 @@ function normalizeFrames(value) {
   return frames.filter((frame) => frame && (frame.type === 'move' || frame.type === 'osc'));
 }
 
-function makeSharedChoreo({ title, author, description, frames }) {
+function makeSharedChoreo({ title, author, description, frames }, t) {
   const now = new Date().toISOString();
-  const cleanTitle = String(title || '').trim() || `ElectronBot 动作 ${now.slice(0, 10)}`;
-  const cleanAuthor = String(author || '').trim() || 'ElectronBot 用户';
+  const cleanTitle = String(title || '').trim() || t.defaultShareTitle(now.slice(0, 10));
+  const cleanAuthor = String(author || '').trim() || t.defaultShareAuthor;
   return {
     id: `${cleanTitle}-${cleanAuthor}-${Date.now()}`.toLowerCase().replace(/[^a-z0-9\u4e00-\u9fa5]+/g, '-').replace(/^-+|-+$/g, '').slice(0, 72),
     robot: 'electronbot',
@@ -588,7 +588,7 @@ export default function ElectronDebugger({ lang = 'zh' }) {
     author: shareAuthor,
     description: shareDescription,
     frames,
-  });
+  }, t);
 
   const exportSharedChoreo = () => {
     if (!frames.length) return;
@@ -678,7 +678,7 @@ export default function ElectronDebugger({ lang = 'zh' }) {
           <input className={styles.ipInput} value={ip} placeholder={t.ipPlaceholder} onChange={(e) => setIp(e.target.value.trim())} />
           {connected ? <button className={styles.btnGhost} onClick={disconnect}>{t.disconnect}</button> : <button className={styles.btnPrimary} onClick={connect}>{t.connect}</button>}
           {serverInfo && <span className={styles.fw}>{serverInfo.name || 'MCP'} {serverInfo.version || ''}</span>}
-          {battery && <span className={styles.fw}>{t.batteryLabel}: {battery.level}%{battery.charging ? ' · charging' : ''}</span>}
+          {battery && <span className={styles.fw}>{t.batteryLabel}: {battery.level}%{battery.charging ? ` · ${t.charging}` : ''}</span>}
         </div>
         <div className={styles.hint}>{t.serviceHint}</div>
       </div>
@@ -705,24 +705,24 @@ export default function ElectronDebugger({ lang = 'zh' }) {
 
           <details className={`${styles.panel} ${styles.appearanceCard}`} open={appearanceOpen} onToggle={(e) => setAppearanceOpen(e.currentTarget.open)}>
             <summary className={styles.cardTitle}>
-              <span>外观与表情</span>
-              <button type="button" className={styles.btnGhostSm} onClick={(e) => { e.preventDefault(); e.stopPropagation(); resetAppearance(); }}>重置</button>
+              <span>{t.appearance}</span>
+              <button type="button" className={styles.btnGhostSm} onClick={(e) => { e.preventDefault(); e.stopPropagation(); resetAppearance(); }}>{t.resetAppearance}</button>
             </summary>
             <div className={styles.colorGrid}>
               <label className={`${styles.colorField} ${styles.expressionField}`}>
-                <span>表情</span>
+                <span>{t.expression}</span>
                 <select value={expression} onChange={(e) => setExpression(e.target.value)}>
-                  {EXPRESSIONS.map((item) => <option key={item.value} value={item.value}>{item.label}</option>)}
+                  {EXPRESSIONS.map((item) => <option key={item.value} value={item.value}>{pick(lang, item.label, item.labelEn)}</option>)}
                 </select>
               </label>
               {COLOR_FIELDS.map((field) => (
                 <label key={field.key} className={styles.colorField}>
-                  <span>{field.label}</span>
+                  <span>{pick(lang, field.label, field.labelEn)}</span>
                   <input type="color" value={simColors[field.key] || DEFAULT_SIM_COLORS[field.key]} onChange={(e) => updateSimColor(field.key, e.target.value)} />
                 </label>
               ))}
             </div>
-            <div className={styles.saveHint}>颜色和表情会保存在本机浏览器。</div>
+            <div className={styles.saveHint}>{t.appearanceSaved}</div>
           </details>
 
           <div className={styles.servoCard}>
@@ -743,7 +743,7 @@ export default function ElectronDebugger({ lang = 'zh' }) {
             {[
               ['presets', t.tabPresets],
               ['choreo', t.tabChoreo],
-              ['share', '用户分享'],
+              ['share', t.tabShare],
               ['calib', t.tabCalib],
             ].map(([id, label]) => (
               <button key={id} className={tab === id ? styles.tabActive : styles.tab} onClick={() => setTab(id)}>{label}</button>
@@ -877,49 +877,49 @@ export default function ElectronDebugger({ lang = 'zh' }) {
             <div className={styles.panel}>
               <div className={styles.shareHero}>
                 <div>
-                  <div className={styles.cardTitle}>上传用户编排</div>
-                  <p className={styles.muted}>当前没有自建服务器，上传会生成 GitHub Issue。审核合并到公开 JSON 后，所有访问网站的人都会在这里看到。</p>
+                  <div className={styles.cardTitle}>{t.shareSubmitTitle}</div>
+                  <p className={styles.muted}>{t.shareIntro}</p>
                 </div>
-                <button className={styles.btnGhost} onClick={refreshCommunityItems}>刷新列表</button>
+                <button className={styles.btnGhost} onClick={refreshCommunityItems}>{t.shareRefresh}</button>
               </div>
 
               <div className={styles.shareForm}>
                 <label>
-                  <span>动作名称</span>
-                  <input value={shareTitle} onChange={(e) => setShareTitle(e.target.value)} placeholder="例如：开心摇摆" />
+                  <span>{t.shareName}</span>
+                  <input value={shareTitle} onChange={(e) => setShareTitle(e.target.value)} placeholder={t.shareNameExample} />
                 </label>
                 <label>
-                  <span>作者</span>
-                  <input value={shareAuthor} onChange={(e) => setShareAuthor(e.target.value)} placeholder="昵称" />
+                  <span>{t.shareAuthor}</span>
+                  <input value={shareAuthor} onChange={(e) => setShareAuthor(e.target.value)} placeholder={t.shareAuthorExample} />
                 </label>
                 <label className={styles.shareWide}>
-                  <span>说明</span>
-                  <input value={shareDescription} onChange={(e) => setShareDescription(e.target.value)} placeholder="动作特点、适用场景或注意事项" />
+                  <span>{t.shareDescription}</span>
+                  <input value={shareDescription} onChange={(e) => setShareDescription(e.target.value)} placeholder={t.shareDescriptionExample} />
                 </label>
               </div>
 
               <div className={styles.quickRow}>
-                <button className={styles.btnPrimary} onClick={submitSharedChoreo} disabled={!frames.length}>上传当前编排</button>
-                <button className={styles.btnGhost} onClick={exportSharedChoreo} disabled={!frames.length}>导出分享文件</button>
+                <button className={styles.btnPrimary} onClick={submitSharedChoreo} disabled={!frames.length}>{t.shareSubmit}</button>
+                <button className={styles.btnGhost} onClick={exportSharedChoreo} disabled={!frames.length}>{t.shareExport}</button>
                 <label className={styles.btnGhost} style={{ cursor: 'pointer' }}>
-                  导入分享文件<input type="file" accept="application/json" hidden onChange={importSharedJson} />
+                  {t.shareImport}<input type="file" accept="application/json" hidden onChange={importSharedJson} />
                 </label>
-                {!frames.length && <span className={styles.muted}>先在“动作编排”里创建或导入动作。</span>}
+                {!frames.length && <span className={styles.muted}>{t.shareNoFrames}</span>}
               </div>
 
               <div className={styles.shareDivider} />
-              <div className={styles.cardTitle}>用户分享板</div>
-              {communityStatus === 'load-failed' && <div className={styles.empty}>分享列表加载失败。</div>}
-              {!communityStatus && communityItems.length === 0 && <div className={styles.empty}>暂时还没有公开分享动作。</div>}
+              <div className={styles.cardTitle}>{t.communityTitle}</div>
+              {communityStatus === 'load-failed' && <div className={styles.empty}>{t.communityLoadFailed}</div>}
+              {!communityStatus && communityItems.length === 0 && <div className={styles.empty}>{t.communityEmpty}</div>}
               <div className={styles.shareGrid}>
                 {communityItems.map((item) => {
                   const itemFrames = normalizeFrames(item) || [];
                   return (
                     <div key={item.id || item.title} className={styles.shareCard}>
-                      <div className={styles.shareTitle}>{item.title || '未命名动作'}</div>
+                      <div className={styles.shareTitle}>{item.title || t.untitledChoreo}</div>
                       <div className={styles.shareMeta}>
-                        <span>{item.author || '匿名'}</span>
-                        <span>{itemFrames.length} 帧</span>
+                        <span>{item.author || t.anonymousAuthor}</span>
+                        <span>{t.frameCount(itemFrames.length)}</span>
                       </div>
                       {item.description && <div className={styles.shareDesc}>{item.description}</div>}
                       <div className={styles.shareOps}>
