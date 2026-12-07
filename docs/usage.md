@@ -122,6 +122,9 @@ ws://<设备IP>:8080/ws
 | `self.electron.servo_sequences` | 自定义舵机动作序列 |
 | `self.electron.set_trim` | 保存单个舵机微调值 |
 | `self.electron.get_trims` | 读取当前舵机微调值 |
+| `self.electron.get_limits` | 读取所有舵机当前安全上下限 |
+| `self.electron.set_limits` | 设置并永久保存单个舵机安全上下限 |
+| `self.electron.reset_limits` | 恢复全部或单个舵机出厂默认上下限 |
 | `self.electron.home` | 复位到初始姿态 |
 | `self.electron.stop` | 立即停止当前动作并复位 |
 | `self.electron.get_status` | 返回 `moving` 或 `idle` |
@@ -309,6 +312,15 @@ ws://<设备IP>:8080/ws
 
 // 设置头部微调，范围 -30 到 30，设置会永久保存
 {"jsonrpc":"2.0","method":"tools/call","params":{"name":"self.electron.set_trim","arguments":{"servo_type":"head","trim_value":0}},"id":11}
+
+// 读取所有舵机当前安全上下限
+{"jsonrpc":"2.0","method":"tools/call","params":{"name":"self.electron.get_limits","arguments":{}},"id":12}
+
+// 设置单个舵机安全上下限（范围 0-180，永久保存）
+{"jsonrpc":"2.0","method":"tools/call","params":{"name":"self.electron.set_limits","arguments":{"servo_type":"right_pitch","min_angle":15,"max_angle":165}},"id":13}
+
+// 恢复舵机出厂默认上下限（"all" 或单个舵机名）
+{"jsonrpc":"2.0","method":"tools/call","params":{"name":"self.electron.reset_limits","arguments":{"servo_type":"all"}},"id":14}
 ```
 
 ---
@@ -333,11 +345,12 @@ ws://<设备IP>:8080/ws
    - 确认地址为 `ws://<设备IP>:8080/ws`
    - 如果网站通过 HTTPS 打开，浏览器可能会拦截 `ws://` 明文连接，可改用本地 `http://localhost` 页面或允许不安全内容
 
-4. **动作执行异常**
+4. **动作执行异常 / 舵机到达极限位置卡住**
    - 检查电量是否充足
    - 确保机器人处于稳定状态
    - 尝试重启机器人
    - 单舵机或自定义序列调试时，确认角度没有超出安全范围
+   - 如果因 3D 打印件公差或装配原因导致舵机无法到达默认上下限、出现卡住堵转，请打开在线调试台的 **“校准与状态 -> 舵机上下限保护”**，使用“测试下限 / 测试上限”收紧对应舵机的安全角度范围并保存（支持掉电记忆），避免舵机长时间堵转烧毁。
 
 ## 下一步
 

@@ -13,15 +13,51 @@ export const SERVOS = [
 
 export const SERVO_KEYS = SERVOS.map((s) => s.key);
 export const SERVO_BY_KEY = SERVOS.reduce((acc, servo) => ({ ...acc, [servo.key]: servo }), {});
+export const SERVO_BY_TYPE = SERVOS.reduce((acc, servo) => ({ ...acc, [servo.servoType]: servo }), {});
 export const HOME_POSE = SERVOS.reduce((acc, servo) => ({ ...acc, [servo.key]: servo.home }), {});
+export const DEFAULT_SERVO_LIMITS = SERVOS.reduce(
+  (acc, servo) => ({ ...acc, [servo.servoType]: { min: servo.min, max: servo.max } }),
+  {}
+);
 
 export const clamp = (v, min, max) => Math.max(min, Math.min(max, v));
-export const clampServo = (key, value) => {
-  const servo = SERVO_BY_KEY[key];
+
+export function normalizeServoLimits(raw) {
+  return SERVOS.reduce((acc, servo) => {
+    const entry = raw && (raw[servo.servoType] || raw[servo.key]);
+    const rawMin = entry && Number.isFinite(Number(entry.min)) ? Math.round(Number(entry.min)) : servo.min;
+    const rawMax = entry && Number.isFinite(Number(entry.max)) ? Math.round(Number(entry.max)) : servo.max;
+    let min = clamp(rawMin, 0, 180);
+    let max = clamp(rawMax, 0, 180);
+    if (min > max) [min, max] = [max, min];
+    acc[servo.servoType] = { min, max };
+    return acc;
+  }, {});
+}
+
+export function getServoLimit(keyOrType, limits) {
+  const servo = SERVO_BY_KEY[keyOrType] || SERVO_BY_TYPE[keyOrType];
+  if (!servo) return { min: 0, max: 180 };
+  const entry = limits && (limits[servo.servoType] || limits[servo.key]);
+  if (!entry) return { min: servo.min, max: servo.max };
+  let min = Number.isFinite(Number(entry.min)) ? clamp(Math.round(Number(entry.min)), 0, 180) : servo.min;
+  let max = Number.isFinite(Number(entry.max)) ? clamp(Math.round(Number(entry.max)), 0, 180) : servo.max;
+  if (min > max) [min, max] = [max, min];
+  return { min, max };
+}
+
+export const clampServo = (key, value, limits) => {
+  const servo = SERVO_BY_KEY[key] || SERVO_BY_TYPE[key];
   const numeric = Number(value);
   if (!servo) return Number.isFinite(numeric) ? Math.round(numeric) : 0;
-  return clamp(Math.round(Number.isFinite(numeric) ? numeric : servo.home), servo.min, servo.max);
+  const lim = getServoLimit(servo.key, limits);
+  const fallback = clamp(servo.home, lim.min, lim.max);
+  return clamp(Math.round(Number.isFinite(numeric) ? numeric : fallback), lim.min, lim.max);
 };
+
+export function clampPose(pose = HOME_POSE, limits) {
+  return SERVO_KEYS.reduce((acc, key) => ({ ...acc, [key]: clampServo(key, pose[key] ?? HOME_POSE[key], limits) }), {});
+}
 
 export const ACTIONS = [
   { id: 'hand_left_up', label: '举左手', labelEn: 'Left arm up', icon: 'hand-up', tool: 'self.electron.hand_action', args: { action: 1, hand: 1 }, category: 'hand', needs: ['speed'] },
@@ -86,23 +122,23 @@ export function buildToolCall(actionId, params = {}) {
   return { tool: meta.tool, args };
 }
 
-export function createMoveFrame(pose = HOME_POSE, opts = {}) {
+export function createMoveFrame(pose = HOME_POSE, opts = {}, limits) {
   return {
     id: Math.random().toString(36).slice(2, 9),
     type: 'move',
-    pose: SERVO_KEYS.reduce((acc, key) => ({ ...acc, [key]: clampServo(key, pose[key] ?? HOME_POSE[key]) }), {}),
+    pose: SERVO_KEYS.reduce((acc, key) => ({ ...acc, [key]: clampServo(key, pose[key] ?? HOME_POSE[key], limits) }), {}),
     enabled: opts.enabled || SERVO_KEYS.reduce((acc, key) => ({ ...acc, [key]: true }), {}),
     v: opts.v ?? 600,
     d: opts.d ?? 160,
   };
 }
 
-export function createOscFrame() {
+export function createOscFrame(limits) {
   return {
     id: Math.random().toString(36).slice(2, 9),
     type: 'osc',
     amplitude: SERVO_KEYS.reduce((acc, key) => ({ ...acc, [key]: 0 }), {}),
-    center: { ...HOME_POSE },
+    center: clampPose(HOME_POSE, limits),
     phase: SERVO_KEYS.reduce((acc, key) => ({ ...acc, [key]: 0 }), {}),
     p: 500,
     c: 3,
@@ -110,18 +146,19 @@ export function createOscFrame() {
   };
 }
 
-function move(patch, opts = {}) {
-  return createMoveFrame({ ...HOME_POSE, ...patch }, opts);
+function move(patch, opts = {}, limits) {
+  return createMoveFrame({ ...HOME_POSE, ...patch }, opts, limits);
 }
 
-function partialMove(patch, opts = {}) {
+function partialMove(patch, opts = {}, limits) {
   const enabled = SERVO_KEYS.reduce((acc, key) => ({ ...acc, [key]: Object.prototype.hasOwnProperty.call(patch, key) }), {});
-  return createMoveFrame({ ...HOME_POSE, ...patch }, { ...opts, enabled });
+  return createMoveFrame({ ...HOME_POSE, ...patch }, { ...opts, enabled }, limits);
 }
 
-function firmwareHomeFrame(fromPose = HOME_POSE, opts = {}) {
-  const maxDelta = SERVO_KEYS.reduce((max, key) => Math.max(max, Math.abs((fromPose[key] ?? HOME_POSE[key]) - HOME_POSE[key])), 0);
-  return move(HOME_POSE, { v: clamp(500 + maxDelta * 9, 500, 1700), d: 200, ...opts });
+function firmwareHomeFrame(fromPose = HOME_POSE, opts = {}, limits) {
+  const homePose = clampPose(HOME_POSE, limits);
+  const maxDelta = SERVO_KEYS.reduce((max, key) => Math.max(max, Math.abs((fromPose[key] ?? homePose[key]) - homePose[key])), 0);
+  return move(homePose, { v: clamp(500 + maxDelta * 9, 500, 1700), d: 200, ...opts }, limits);
 }
 
 function firmwareHandActionId(actionId) {
@@ -142,74 +179,87 @@ function firmwareHandActionId(actionId) {
   return map[actionId] || 0;
 }
 
-function buildFirmwareHandPreview(action, steps, period, amount = 30) {
+function buildFirmwareHandPreview(action, steps, period, amount = 30, limits) {
   const frames = [];
   const waveCount = 2 * Math.max(3, Math.min(100, steps));
   const tick = Math.max(10, Math.round(period / 10));
-  const flapAmount = Math.min(clamp(Math.round(Number(amount) || 30), 10, 50), 40);
-  const leftFlapCenter = 40;
-  const rightFlapCenter = 140;
+  const resolvedAmount = clamp(Math.round(Number(amount) || 30), 10, 50);
+  const lpLim = getServoLimit('lp', limits);
+  const rpLim = getServoLimit('rp', limits);
+  const lrLim = getServoLimit('lr', limits);
+  const rrLim = getServoLimit('rr', limits);
+  const leftHalfSwing = Math.min(30, Math.floor((lpLim.max - lpLim.min) / 2));
+  const leftWaveCenter = lpLim.max - leftHalfSwing;
+  const rightHalfSwing = Math.min(30, Math.floor((rpLim.max - rpLim.min) / 2));
+  const rightWaveCenter = rpLim.min + rightHalfSwing;
+  const leftFlapCenter = Math.floor((lrLim.min + lrLim.max) / 2);
+  const rightFlapCenter = Math.floor((rrLim.min + rrLim.max) / 2);
+  const leftFlapMax = Math.max(0, Math.min(leftFlapCenter - lrLim.min, lrLim.max - leftFlapCenter));
+  const rightFlapMax = Math.max(0, Math.min(rightFlapCenter - rrLim.min, rrLim.max - rightFlapCenter));
+  const leftFlapAmount = clamp(Math.min(resolvedAmount, 40), 0, leftFlapMax);
+  const rightFlapAmount = clamp(Math.min(resolvedAmount, 40), 0, rightFlapMax);
+  const homePose = clampPose(HOME_POSE, limits);
 
   switch (action) {
     case 1:
-      return [partialMove({ lp: 180 }, { v: period, d: 0 })];
+      return [partialMove({ lp: lpLim.max }, { v: period, d: 0 }, limits)];
     case 2:
-      return [partialMove({ rp: 0 }, { v: period, d: 0 })];
+      return [partialMove({ rp: rpLim.min }, { v: period, d: 0 }, limits)];
     case 3:
-      return [partialMove({ lp: 180, rp: 0 }, { v: period, d: 0 })];
+      return [partialMove({ lp: lpLim.max, rp: rpLim.min }, { v: period, d: 0 }, limits)];
     case 4:
-      return [partialMove({ lp: 0, lr: 0 }, { v: period, d: 200 })];
+      return [partialMove({ lp: homePose.lp, lr: homePose.lr }, { v: period, d: 200 }, limits)];
     case 5:
-      return [partialMove({ rp: 180, rr: 180 }, { v: period, d: 200 })];
+      return [partialMove({ rp: homePose.rp, rr: homePose.rr }, { v: period, d: 200 }, limits)];
     case 6:
-      return [partialMove({ lp: 0, lr: 0, rp: 180, rr: 180 }, { v: period, d: 200 })];
+      return [partialMove({ lp: homePose.lp, lr: homePose.lr, rp: homePose.rp, rr: homePose.rr }, { v: period, d: 200 }, limits)];
     case 7:
-      frames.push(partialMove({ lp: 150 }, { v: period, d: 0 }));
-      for (let i = 0; i < waveCount; i += 1) frames.push(partialMove({ lp: 150 + (i % 2 === 0 ? -30 : 30) }, { v: tick, d: tick }));
-      frames.push(partialMove({ lp: 0 }, { v: period, d: 200 }));
+      frames.push(partialMove({ lp: leftWaveCenter }, { v: period, d: 0 }, limits));
+      for (let i = 0; i < waveCount; i += 1) frames.push(partialMove({ lp: leftWaveCenter + (i % 2 === 0 ? -leftHalfSwing : leftHalfSwing) }, { v: tick, d: tick }, limits));
+      frames.push(partialMove({ lp: homePose.lp }, { v: period, d: 200 }, limits));
       return frames;
     case 8:
-      frames.push(partialMove({ rp: 30 }, { v: period, d: 0 }));
-      for (let i = 0; i < waveCount; i += 1) frames.push(partialMove({ rp: 30 + (i % 2 === 0 ? 30 : -30) }, { v: tick, d: tick }));
-      frames.push(partialMove({ rp: 180 }, { v: period, d: 200 }));
+      frames.push(partialMove({ rp: rightWaveCenter }, { v: period, d: 0 }, limits));
+      for (let i = 0; i < waveCount; i += 1) frames.push(partialMove({ rp: rightWaveCenter + (i % 2 === 0 ? rightHalfSwing : -rightHalfSwing) }, { v: tick, d: tick }, limits));
+      frames.push(partialMove({ rp: homePose.rp }, { v: period, d: 200 }, limits));
       return frames;
     case 9:
-      frames.push(partialMove({ lp: 150, rp: 30 }, { v: period, d: 0 }));
+      frames.push(partialMove({ lp: leftWaveCenter, rp: rightWaveCenter }, { v: period, d: 0 }, limits));
       for (let i = 0; i < waveCount; i += 1) {
-        frames.push(partialMove({ lp: 150 + (i % 2 === 0 ? -30 : 30), rp: 30 + (i % 2 === 0 ? 30 : -30) }, { v: tick, d: tick }));
+        frames.push(partialMove({ lp: leftWaveCenter + (i % 2 === 0 ? -leftHalfSwing : leftHalfSwing), rp: rightWaveCenter + (i % 2 === 0 ? rightHalfSwing : -rightHalfSwing) }, { v: tick, d: tick }, limits));
       }
-      frames.push(partialMove({ lp: 0, rp: 180 }, { v: period, d: 200 }));
+      frames.push(partialMove({ lp: homePose.lp, rp: homePose.rp }, { v: period, d: 200 }, limits));
       return frames;
     case 10:
-      frames.push(partialMove({ lr: leftFlapCenter }, { v: period, d: 0 }));
+      frames.push(partialMove({ lr: leftFlapCenter }, { v: period, d: 0 }, limits));
       for (let i = 0; i < waveCount; i += 1) {
-        frames.push(partialMove({ lr: leftFlapCenter - flapAmount }, { v: tick, d: 0 }));
-        frames.push(partialMove({ lr: leftFlapCenter + flapAmount }, { v: tick, d: 0 }));
+        frames.push(partialMove({ lr: leftFlapCenter - leftFlapAmount }, { v: tick, d: 0 }, limits));
+        frames.push(partialMove({ lr: leftFlapCenter + leftFlapAmount }, { v: tick, d: 0 }, limits));
       }
-      frames.push(partialMove({ lr: 0 }, { v: period, d: 200 }));
+      frames.push(partialMove({ lr: homePose.lr }, { v: period, d: 200 }, limits));
       return frames;
     case 11:
-      frames.push(partialMove({ rr: rightFlapCenter }, { v: period, d: 0 }));
+      frames.push(partialMove({ rr: rightFlapCenter }, { v: period, d: 0 }, limits));
       for (let i = 0; i < waveCount; i += 1) {
-        frames.push(partialMove({ rr: rightFlapCenter + flapAmount }, { v: tick, d: 0 }));
-        frames.push(partialMove({ rr: rightFlapCenter - flapAmount }, { v: tick, d: 0 }));
+        frames.push(partialMove({ rr: rightFlapCenter + rightFlapAmount }, { v: tick, d: 0 }, limits));
+        frames.push(partialMove({ rr: rightFlapCenter - rightFlapAmount }, { v: tick, d: 0 }, limits));
       }
-      frames.push(partialMove({ rr: 180 }, { v: period, d: 200 }));
+      frames.push(partialMove({ rr: homePose.rr }, { v: period, d: 200 }, limits));
       return frames;
     case 12:
-      frames.push(partialMove({ lr: leftFlapCenter, rr: rightFlapCenter }, { v: period, d: 0 }));
+      frames.push(partialMove({ lr: leftFlapCenter, rr: rightFlapCenter }, { v: period, d: 0 }, limits));
       for (let i = 0; i < waveCount; i += 1) {
-        frames.push(partialMove({ lr: leftFlapCenter - flapAmount, rr: rightFlapCenter + flapAmount }, { v: tick, d: 0 }));
-        frames.push(partialMove({ lr: leftFlapCenter + flapAmount, rr: rightFlapCenter - flapAmount }, { v: tick, d: 0 }));
+        frames.push(partialMove({ lr: leftFlapCenter - leftFlapAmount, rr: rightFlapCenter + rightFlapAmount }, { v: tick, d: 0 }, limits));
+        frames.push(partialMove({ lr: leftFlapCenter + leftFlapAmount, rr: rightFlapCenter - rightFlapAmount }, { v: tick, d: 0 }, limits));
       }
-      frames.push(partialMove({ lr: 0, rr: 180 }, { v: period, d: 200 }));
+      frames.push(partialMove({ lr: homePose.lr, rr: homePose.rr }, { v: period, d: 200 }, limits));
       return frames;
     default:
-      return [firmwareHomeFrame()];
+      return [firmwareHomeFrame(homePose, {}, limits)];
   }
 }
 
-export function buildActionPreviewFrames(actionId, params = {}) {
+export function buildActionPreviewFrames(actionId, params = {}, limits) {
   const speedValue = Number(params.speed);
   const angleValue = Number(params.angle);
   const stepsValue = Number(params.steps);
@@ -223,56 +273,60 @@ export function buildActionPreviewFrames(actionId, params = {}) {
   const amountValue = Number(params.amount);
   const amount = clamp(Math.round(Number.isFinite(amountValue) ? amountValue : 30), 10, 50);
   const handAction = firmwareHandActionId(actionId);
-  if (handAction) return buildFirmwareHandPreview(handAction, steps, handPeriod, amount);
+  if (handAction) return buildFirmwareHandPreview(handAction, steps, handPeriod, amount, limits);
+
+  const bodyCenter = clampServo('b', 90, limits);
+  const headCenter = clampServo('h', 90, limits);
+  const homePose = clampPose(HOME_POSE, limits);
 
   switch (actionId) {
     case 'body_left': {
-      const target = { ...HOME_POSE, b: clampServo('b', 90 + angle) };
-      return [partialMove({ b: target.b }, { v: bodyPeriod, d: 100 })];
+      const target = { ...homePose, b: clampServo('b', bodyCenter + angle, limits) };
+      return [partialMove({ b: target.b }, { v: bodyPeriod, d: 100 }, limits)];
     }
     case 'body_right': {
-      const target = { ...HOME_POSE, b: clampServo('b', 90 - angle) };
-      return [partialMove({ b: target.b }, { v: bodyPeriod, d: 100 })];
+      const target = { ...homePose, b: clampServo('b', bodyCenter - angle, limits) };
+      return [partialMove({ b: target.b }, { v: bodyPeriod, d: 100 }, limits)];
     }
     case 'body_center':
-      return [partialMove({ b: 90 }, { v: bodyPeriod, d: 200 })];
+      return [partialMove({ b: bodyCenter }, { v: bodyPeriod, d: 200 }, limits)];
     case 'head_up': {
-      const target = { ...HOME_POSE, h: clampServo('h', 90 + headAmount) };
-      return [partialMove({ h: target.h }, { v: headPeriod, d: 0 })];
+      const target = { ...homePose, h: clampServo('h', headCenter + headAmount, limits) };
+      return [partialMove({ h: target.h }, { v: headPeriod, d: 0 }, limits)];
     }
     case 'head_down': {
-      const target = { ...HOME_POSE, h: clampServo('h', 90 - headAmount) };
-      return [partialMove({ h: target.h }, { v: headPeriod, d: 0 })];
+      const target = { ...homePose, h: clampServo('h', headCenter - headAmount, limits) };
+      return [partialMove({ h: target.h }, { v: headPeriod, d: 0 }, limits)];
     }
     case 'head_nod_once':
       return [
-        partialMove({ h: clampServo('h', 90 + headAmount) }, { v: Math.round(headPeriod / 3), d: Math.round(headPeriod / 6) }),
-        partialMove({ h: clampServo('h', 90 - headAmount) }, { v: Math.round(headPeriod / 3), d: Math.round(headPeriod / 6) }),
-        partialMove({ h: 90 }, { v: Math.round(headPeriod / 3), d: 0 }),
+        partialMove({ h: clampServo('h', headCenter + headAmount, limits) }, { v: Math.round(headPeriod / 3), d: Math.round(headPeriod / 6) }, limits),
+        partialMove({ h: clampServo('h', headCenter - headAmount, limits) }, { v: Math.round(headPeriod / 3), d: Math.round(headPeriod / 6) }, limits),
+        partialMove({ h: headCenter }, { v: Math.round(headPeriod / 3), d: 0 }, limits),
       ];
     case 'head_center':
-      return [partialMove({ h: 90 }, { v: headPeriod, d: 200 })];
+      return [partialMove({ h: headCenter }, { v: headPeriod, d: 200 }, limits)];
     case 'head_nod_repeat': {
       const frames = [];
       for (let i = 0; i < steps; i += 1) {
-        frames.push(partialMove({ h: clampServo('h', 90 + headAmount) }, { v: Math.round(headPeriod / 2), d: 0 }));
-        frames.push(partialMove({ h: clampServo('h', 90 - headAmount) }, { v: Math.round(headPeriod / 2), d: 50 }));
+        frames.push(partialMove({ h: clampServo('h', headCenter + headAmount, limits) }, { v: Math.round(headPeriod / 2), d: 0 }, limits));
+        frames.push(partialMove({ h: clampServo('h', headCenter - headAmount, limits) }, { v: Math.round(headPeriod / 2), d: 50 }, limits));
       }
-      frames.push(partialMove({ h: 90 }, { v: Math.round(headPeriod / 2), d: 0 }));
+      frames.push(partialMove({ h: headCenter }, { v: Math.round(headPeriod / 2), d: 0 }, limits));
       return frames;
     }
-    case 'home': return [move(HOME_POSE, { v: 600 })];
-    default: return [move(HOME_POSE, { v: 600 })];
+    case 'home': return [move(homePose, { v: 600 }, limits)];
+    default: return [move(homePose, { v: 600 }, limits)];
   }
 }
 
-export function buildSingleMove(pose, v = 300) {
+export function buildSingleMove(pose, v = 300, limits) {
   const s = {};
-  SERVO_KEYS.forEach((key) => { s[key] = clampServo(key, pose[key]); });
+  SERVO_KEYS.forEach((key) => { s[key] = clampServo(key, pose[key], limits); });
   return JSON.stringify({ a: [{ s, v: clamp(Math.round(v), 100, 3000) }] });
 }
 
-export function buildSequenceChunks(frames, { maxLen = 420 } = {}) {
+export function buildSequenceChunks(frames, { maxLen = 420, limits } = {}) {
   const chunks = [];
   let current = [];
 
@@ -288,9 +342,9 @@ export function buildSequenceChunks(frames, { maxLen = 420 } = {}) {
       const off = {};
       const ph = {};
       SERVO_KEYS.forEach((key) => {
-        const servo = SERVO_BY_KEY[key];
-        const center = clampServo(key, frame.center[key]);
-        const maxAmplitude = Math.max(0, Math.min(center - servo.min, servo.max - center, 90));
+        const lim = getServoLimit(key, limits);
+        const center = clampServo(key, frame.center[key], limits);
+        const maxAmplitude = Math.max(0, Math.min(center - lim.min, lim.max - center, 90));
         const amplitude = clamp(Math.round(Number(frame.amplitude[key]) || 0), 0, maxAmplitude);
         if (amplitude > 0) {
           amp[key] = amplitude;
@@ -310,7 +364,7 @@ export function buildSequenceChunks(frames, { maxLen = 420 } = {}) {
 
     const s = {};
     SERVO_KEYS.forEach((key) => {
-      if (frame.enabled[key]) s[key] = clampServo(key, frame.pose[key]);
+      if (frame.enabled[key]) s[key] = clampServo(key, frame.pose[key], limits);
     });
     const obj = { s, v: clamp(Math.round(Number(frame.v) || 600), 100, 3000) };
     if (frame.d > 0) obj.d = Math.round(frame.d);

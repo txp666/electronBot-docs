@@ -80,6 +80,9 @@ The control service listens at `ws://<IP>:8080/ws`. The browser uses MCP over JS
 | `self.electron.servo_sequences` | Run a custom servo sequence. |
 | `self.electron.set_trim` | Save the trim offset for one servo. |
 | `self.electron.get_trims` | Read the current trim offsets. |
+| `self.electron.get_limits` | Read the current safe min/max angle limits for all servos. |
+| `self.electron.set_limits` | Set and permanently save safe min/max angle limits for one servo. |
+| `self.electron.reset_limits` | Restore factory default angle limits for one or all servos. |
 | `self.electron.home` | Return to the home pose. |
 | `self.electron.stop` | Stop the current action immediately and return to the home pose. |
 | `self.electron.get_status` | Return `moving` or `idle`. |
@@ -262,6 +265,24 @@ Set the head servo trim. The robot saves the offset permanently and accepts valu
 {"jsonrpc":"2.0","method":"tools/call","params":{"name":"self.electron.set_trim","arguments":{"servo_type":"head","trim_value":0}},"id":11}
 ```
 
+Read the current servo angle limits.
+
+```json
+{"jsonrpc":"2.0","method":"tools/call","params":{"name":"self.electron.get_limits","arguments":{}},"id":12}
+```
+
+Set safe min/max angle limits (0–180°) for one servo to prevent mechanical stall or burnout. The limits are saved permanently.
+
+```json
+{"jsonrpc":"2.0","method":"tools/call","params":{"name":"self.electron.set_limits","arguments":{"servo_type":"right_pitch","min_angle":15,"max_angle":165}},"id":13}
+```
+
+Restore factory default angle limits (`"all"` or a specific servo name).
+
+```json
+{"jsonrpc":"2.0","method":"tools/call","params":{"name":"self.electron.reset_limits","arguments":{"servo_type":"all"}},"id":14}
+```
+
 ## Troubleshooting
 
 ### The robot cannot connect to Wi-Fi
@@ -283,12 +304,13 @@ Set the head servo trim. The robot saves the offset permanently and accepts valu
 - Check that the control address is `ws://<IP>:8080/ws`.
 - If the browser blocks the WebSocket connection on an HTTPS page, use a local `http://localhost` preview or allow insecure content for this site.
 
-### Motion does not behave as expected
+### Motion does not behave as expected or servos stall at endpoints
 
 - Check the battery level.
 - Make sure the robot is stable.
 - Restart the robot.
 - When moving a servo or running a custom sequence, check that the angles are in the safe range.
+- If assembly tolerances prevent a joint from reaching a default endpoint and cause mechanical stall, open **Calibration & status -> Servo angle limits** in the [Console](/playground), test the min/max positions, and tighten the servo's angle limits. Limits persist across reboots in NVS.
 
 ## Next steps
 

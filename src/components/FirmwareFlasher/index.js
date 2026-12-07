@@ -11,6 +11,12 @@ let espWebToolsPromise;
 
 const firmwareOptions = [
   {
+    version: 'v2.5.3',
+    date: '2026-12-7',
+    bin: '/files/electronBot2.5.3.bin',
+    manifest: '/files/electronBot2.5.3-web-flash-manifest.json',
+  },
+  {
     version: 'v2.3.0',
     date: '2026-7-16',
     bin: '/files/electronBot2.3.0.bin',
@@ -73,7 +79,7 @@ function loadEspWebTools(scriptUrl) {
   return espWebToolsPromise;
 }
 
-export default function FirmwareFlasher({defaultVersion = 'v2.3.0'}) {
+export default function FirmwareFlasher({defaultVersion = 'v2.5.3'}) {
   const {
     i18n: {currentLocale},
   } = useDocusaurusContext();

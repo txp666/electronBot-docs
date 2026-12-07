@@ -10,7 +10,7 @@ import FirmwareFlasher from '@site/src/components/FirmwareFlasher';
 
 Flash electronBot from the browser, download a firmware image for manual flashing, or build from source.
 
-<FirmwareFlasher defaultVersion="v2.3.0" />
+<FirmwareFlasher defaultVersion="v2.5.3" />
 
 ## Source code
 
@@ -22,6 +22,7 @@ The [Xiaozhi ESP32 AI robot repository](https://github.com/txp666/xiaozhi-esp32)
 
 | Version | Release date | Changes | Download |
 | --- | --- | --- | --- |
+| v2.5.3 | 2026-12-07 | Added configurable servo min/max angle limits with stall protection and NVS persistence; updated to Xiaozhi 2.5.3. | [2.5.3](/files/electronBot2.5.3.bin) |
 | v2.3.0 | 2026-07-16 | Expanded the expression set to 21. | [2.3.0](/files/electronBot2.3.0.bin) |
 | v2.2.6-2 | 2026-06-16 | Added the WebSocket control service used by the Console. | [2.2.6-2](/files/electronbot2.2.6-2.bin) |
 | v2.2.6 | 2026-06-10 | Smoothed the end of movements and the adaptive return to the home pose. Fixed UI issues. | [2.2.6](/files/electronBot2.2.6.bin) |
@@ -45,7 +46,7 @@ Choose the command for your firmware series when merging your own build.
 esptool.py --chip esp32s3 merge_bin -o merged-flash.bin --flash_mode dio --flash_size 16MB 0x0 build/bootloader/bootloader.bin 0x100000 build/xiaozhi.bin 0x8000 build/partition_table/partition-table.bin 0xd000 build/ota_data_initial.bin 0x10000 build/srmodels/srmodels.bin
 ```
 
-#### v2.x (for example, v2.0.4, v2.2.6-2, or v2.3.0)
+#### v2.x (for example, v2.0.4, v2.2.6-2, v2.3.0, or v2.5.3)
 
 ```bash
 esptool.py --chip esp32s3 merge_bin -o merged-flash.bin --flash_mode dio --flash_size 16MB 0x0 build/bootloader/bootloader.bin 0x8000 build/partition_table/partition-table.bin 0xd000 build/ota_data_initial.bin 0x20000 build/xiaozhi.bin 0x800000 build/generated_assets.bin

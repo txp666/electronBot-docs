@@ -7,6 +7,7 @@ import {
   ACTION_GROUPS,
   ACTIONS,
   CHOREO_PRESETS,
+  DEFAULT_SERVO_LIMITS,
   HOME_POSE,
   SERVOS,
   SERVO_KEYS,
@@ -18,9 +19,12 @@ import {
   buildSingleMove,
   buildToolCall,
   clamp,
+  clampPose,
   clampServo,
   createMoveFrame,
   createOscFrame,
+  getServoLimit,
+  normalizeServoLimits,
 } from './constants';
 import styles from './styles.module.css';
 
@@ -29,6 +33,7 @@ const LS_CHOREOS = 'electron-debug-choreos';
 const LS_SIM_COLORS = 'electron-debug-sim-colors';
 const LS_EXPRESSION = 'electron-debug-expression';
 const LS_APPEARANCE_OPEN = 'electron-debug-appearance-open';
+const LS_LIMITS = 'electron-debug-limits';
 const COMMUNITY_CHOREOS_URL = '/files/community-choreos.json';
 const COMMUNITY_SUBMIT_REPO = 'txp666/electronBot-docs';
 const COOKIE_MAX_AGE = 60 * 60 * 24 * 365;
@@ -181,6 +186,8 @@ export default function ElectronDebugger({ lang = 'zh' }) {
   const [actionGroup, setActionGroup] = useState('all');
   const [trimServo, setTrimServo] = useState('right_pitch');
   const [trims, setTrims] = useState(null);
+  const [limits, setLimits] = useState(() => ({ ...DEFAULT_SERVO_LIMITS }));
+  const [limitsUnsupported, setLimitsUnsupported] = useState(false);
   const [frames, setFrames] = useState([]);
   const [selectedId, setSelectedId] = useState(null);
   const [playing, setPlaying] = useState(false);
@@ -205,6 +212,7 @@ export default function ElectronDebugger({ lang = 'zh' }) {
   const liveThrottleRef = useRef(0);
   const playAbortRef = useRef(false);
   const prefsReadyRef = useRef(false);
+  const limitSyncTimersRef = useRef({});
 
   const addLog = useCallback((dir, text) => {
     setLog((prev) => [...prev, { t: Date.now(), dir, text }].slice(-180));
@@ -249,6 +257,11 @@ export default function ElectronDebugger({ lang = 'zh' }) {
   }, [appearanceOpen]);
 
   useEffect(() => {
+    if (!prefsReadyRef.current) return;
+    writeStore(LS_LIMITS, JSON.stringify(limits));
+  }, [limits]);
+
+  useEffect(() => {
     setIsSecure(typeof window !== 'undefined' && window.location.protocol === 'https:');
     const saved = readStore(LS_IP);
     if (saved) setIp(saved);
@@ -258,11 +271,21 @@ export default function ElectronDebugger({ lang = 'zh' }) {
     if (savedExpression && EXPRESSIONS.some((item) => item.value === savedExpression)) setExpression(savedExpression);
     const savedAppearanceOpen = readStore(LS_APPEARANCE_OPEN);
     if (savedAppearanceOpen === '0') setAppearanceOpen(false);
+    const savedLimitsRaw = readStore(LS_LIMITS);
+    if (savedLimitsRaw) {
+      try {
+        const parsedLimits = normalizeServoLimits(JSON.parse(savedLimitsRaw));
+        setLimits(parsedLimits);
+        setPose(clampPose(HOME_POSE, parsedLimits));
+      } catch (e) {}
+    }
     prefsReadyRef.current = true;
     refreshSavedNames();
     refreshCommunityItems();
     return () => {
       playAbortRef.current = true;
+      Object.values(limitSyncTimersRef.current).forEach((timerId) => clearTimeout(timerId));
+      limitSyncTimersRef.current = {};
       if (wsRef.current) wsRef.current.close();
     };
   }, []);
@@ -287,6 +310,14 @@ export default function ElectronDebugger({ lang = 'zh' }) {
     try { data = JSON.parse(raw); } catch (e) { return; }
     const purpose = data.id != null ? pendingRef.current[data.id] : null;
     if (data.id != null) delete pendingRef.current[data.id];
+    if (data.error) {
+      const errMsg = data.error.message || JSON.stringify(data.error);
+      addLog('err', errMsg);
+      if ((purpose === 'limits' || purpose === 'set_limits' || purpose === 'reset_limits') && /Unknown tool/i.test(errMsg)) {
+        setLimitsUnsupported(true);
+      }
+      return;
+    }
     if (purpose === 'init' && data.result && data.result.serverInfo) {
       setServerInfo(data.result.serverInfo);
       return;
@@ -294,6 +325,13 @@ export default function ElectronDebugger({ lang = 'zh' }) {
     const text = resultText(data);
     if (purpose === 'trims' && text) {
       try { setTrims(JSON.parse(text)); } catch (e) {}
+    } else if ((purpose === 'limits' || purpose === 'set_limits' || purpose === 'reset_limits') && text) {
+      try {
+        const parsed = normalizeServoLimits(JSON.parse(text));
+        setLimits(parsed);
+        setLimitsUnsupported(false);
+        setPose((prev) => clampPose(prev, parsed));
+      } catch (e) {}
     } else if (purpose === 'battery' && text) {
       try { setBattery(JSON.parse(text)); } catch (e) {}
     } else if (purpose === 'status' && text) {
@@ -309,6 +347,7 @@ export default function ElectronDebugger({ lang = 'zh' }) {
     }
     const url = 'ws://' + ip + ':' + WS_PORT + WS_PATH;
     setStatus('connecting');
+    setLimitsUnsupported(false);
     addLog('sys', t.logConnecting(url));
     writeStore(LS_IP, ip);
     let ws;
@@ -325,12 +364,14 @@ export default function ElectronDebugger({ lang = 'zh' }) {
       addLog('sys', t.logConnected);
       send('initialize', { protocolVersion: '2024-11-05', capabilities: {}, clientInfo: { name: 'electronbot-web-debugger', version: '1.0' } }, 'init');
       setTimeout(() => callTool('self.electron.get_trims', {}, 'trims'), 200);
+      setTimeout(() => callTool('self.electron.get_limits', {}, 'limits'), 300);
       setTimeout(() => callTool('self.battery.get_level', {}, 'battery'), 400);
     };
     ws.onclose = () => {
       setStatus((s) => (s === 'error' ? s : 'disconnected'));
       setBattery(null);
       setRobotStatus(null);
+      setLimitsUnsupported(false);
       addLog('sys', t.logClosed);
     };
     ws.onerror = () => {
@@ -351,6 +392,7 @@ export default function ElectronDebugger({ lang = 'zh' }) {
     setStatus('disconnected');
     setBattery(null);
     setRobotStatus(null);
+    setLimitsUnsupported(false);
   };
 
   const connected = status === 'connected';
@@ -358,7 +400,7 @@ export default function ElectronDebugger({ lang = 'zh' }) {
   const activeActionMeta = useMemo(() => ACTIONS.find((action) => action.id === activeAction) || ACTIONS[0], [activeAction]);
   const activeNeeds = useMemo(() => new Set(activeActionMeta.needs || []), [activeActionMeta]);
   const selectedFrame = useMemo(() => frames.find((frame) => frame.id === selectedId) || null, [frames, selectedId]);
-  const seqPreview = useMemo(() => (frames.length ? buildSequenceChunks(frames) : []), [frames]);
+  const seqPreview = useMemo(() => (frames.length ? buildSequenceChunks(frames, { limits }) : []), [frames, limits]);
   const activeExpression = useMemo(() => EXPRESSIONS.find((item) => item.value === expression) || EXPRESSIONS[0], [expression]);
 
   const sendLivePose = useCallback((key, value) => {
@@ -367,31 +409,31 @@ export default function ElectronDebugger({ lang = 'zh' }) {
     if (now - liveThrottleRef.current < 120) return;
     liveThrottleRef.current = now;
     const servo = SERVOS.find((item) => item.key === key);
-    if (servo) callTool('self.electron.servo_move', { servo_type: servo.servoType, position: clampServo(key, value), speed: 250 }, 'live');
-  }, [connected, liveMode, callTool]);
+    if (servo) callTool('self.electron.servo_move', { servo_type: servo.servoType, position: clampServo(key, value, limits), speed: 250 }, 'live');
+  }, [connected, liveMode, callTool, limits]);
 
   const updateServo = (key, value) => {
     setTransitionMs(80);
-    const nextValue = clampServo(key, value);
+    const nextValue = clampServo(key, value, limits);
     setPose((prev) => ({ ...prev, [key]: nextValue }));
     sendLivePose(key, nextValue);
   };
 
   const resetPose = () => {
     setTransitionMs(300);
-    setPose({ ...HOME_POSE });
+    setPose(clampPose(HOME_POSE, limits));
     if (connected) callTool('self.electron.home', {}, 'home');
   };
 
   const mirrorPose = () => {
     setTransitionMs(200);
     setPose((prev) => ({
-      rp: clampServo('rp', 180 - prev.lp),
-      rr: clampServo('rr', 180 - prev.lr),
-      lp: clampServo('lp', 180 - prev.rp),
-      lr: clampServo('lr', 180 - prev.rr),
-      b: clampServo('b', 180 - prev.b),
-      h: prev.h,
+      rp: clampServo('rp', 180 - prev.lp, limits),
+      rr: clampServo('rr', 180 - prev.lr, limits),
+      lp: clampServo('lp', 180 - prev.rp, limits),
+      lr: clampServo('lr', 180 - prev.rr, limits),
+      b: clampServo('b', 180 - prev.b, limits),
+      h: clampServo('h', prev.h, limits),
     }));
   };
 
@@ -399,7 +441,8 @@ export default function ElectronDebugger({ lang = 'zh' }) {
     setTransitionMs(250);
     const next = {};
     SERVOS.forEach((servo) => {
-      next[servo.key] = servo.min + Math.round(Math.random() * (servo.max - servo.min));
+      const lim = getServoLimit(servo.key, limits);
+      next[servo.key] = lim.min + Math.round(Math.random() * (lim.max - lim.min));
     });
     setPose(next);
   };
@@ -428,7 +471,7 @@ export default function ElectronDebugger({ lang = 'zh' }) {
         if (frame.type === 'move') {
           const target = { ...current };
           SERVO_KEYS.forEach((key) => {
-            if (frame.enabled[key]) target[key] = clampServo(key, frame.pose[key]);
+            if (frame.enabled[key]) target[key] = clampServo(key, frame.pose[key], limits);
           });
           current = target;
           setTransitionMs(frame.v);
@@ -437,7 +480,7 @@ export default function ElectronDebugger({ lang = 'zh' }) {
         } else {
           const target = { ...current };
           SERVO_KEYS.forEach((key) => {
-            if (frame.amplitude[key] > 0) target[key] = clampServo(key, frame.center[key]);
+            if (frame.amplitude[key] > 0) target[key] = clampServo(key, frame.center[key], limits);
           });
           current = target;
           setTransitionMs(180);
@@ -447,7 +490,7 @@ export default function ElectronDebugger({ lang = 'zh' }) {
       }
     } while (shouldLoop && !playAbortRef.current);
     setPlaying(false);
-  }, [playing, pose]);
+  }, [playing, pose, limits]);
 
   const stopLocal = () => {
     playAbortRef.current = true;
@@ -457,14 +500,14 @@ export default function ElectronDebugger({ lang = 'zh' }) {
   const syncAndSendAction = useCallback((actionId, actionParams, purpose) => {
     const { tool, args } = buildToolCall(actionId, actionParams);
     setActiveAction(actionId);
-    playFramesLocal(buildActionPreviewFrames(actionId, args), false);
+    playFramesLocal(buildActionPreviewFrames(actionId, args, limits), false);
     callTool(tool, args, purpose || actionId);
-  }, [callTool, playFramesLocal]);
+  }, [callTool, playFramesLocal, limits]);
 
   const previewAction = (actionId) => {
     const { args } = buildToolCall(actionId, params);
     setActiveAction(actionId);
-    playFramesLocal(buildActionPreviewFrames(actionId, args), false);
+    playFramesLocal(buildActionPreviewFrames(actionId, args, limits), false);
   };
 
   const runAction = (actionId) => {
@@ -476,21 +519,90 @@ export default function ElectronDebugger({ lang = 'zh' }) {
     playAbortRef.current = true;
     setPlaying(false);
     setTransitionMs(300);
-    setPose({ ...HOME_POSE });
+    setPose(clampPose(HOME_POSE, limits));
     if (!connected) return;
     callTool('self.electron.stop', {}, 'stop');
   };
 
   const sendChoreography = useCallback(async () => {
     if (!connected) { addLog('err', t.logNeedConnect); return; }
-    const chunks = buildSequenceChunks(frames);
+    const chunks = buildSequenceChunks(frames, { limits });
     addLog('sys', t.logSendSeq(frames.length, chunks.length));
     playFramesLocal(frames, false);
     for (const chunk of chunks) {
       callTool('self.electron.servo_sequences', { sequence: chunk }, 'seq');
       await sleep(120);
     }
-  }, [connected, frames, callTool, addLog, t, playFramesLocal]);
+  }, [connected, frames, limits, callTool, addLog, t, playFramesLocal]);
+
+  const sendServoLimit = useCallback((servoType, minVal, maxVal, debounceMs = 0) => {
+    if (!connected) return;
+    if (limitSyncTimersRef.current[servoType]) {
+      clearTimeout(limitSyncTimersRef.current[servoType]);
+      delete limitSyncTimersRef.current[servoType];
+    }
+    const dispatch = () => {
+      callTool('self.electron.set_limits', {
+        servo_type: servoType,
+        min_angle: minVal,
+        max_angle: maxVal,
+      }, 'set_limits');
+    };
+    if (debounceMs > 0) {
+      limitSyncTimersRef.current[servoType] = setTimeout(() => {
+        delete limitSyncTimersRef.current[servoType];
+        dispatch();
+      }, debounceMs);
+    } else {
+      dispatch();
+    }
+  }, [connected, callTool]);
+
+  const updateServoLimit = useCallback((servo, nextMin, nextMax, { send = false, debounceMs = 0 } = {}) => {
+    let minVal = clamp(Math.round(Number(nextMin)), 0, 180);
+    let maxVal = clamp(Math.round(Number(nextMax)), 0, 180);
+    if (minVal > maxVal) [minVal, maxVal] = [maxVal, minVal];
+    const nextLimits = { ...limits, [servo.servoType]: { min: minVal, max: maxVal } };
+    setLimits(nextLimits);
+    setPose((prev) => clampPose(prev, nextLimits));
+    if (send && connected) {
+      sendServoLimit(servo.servoType, minVal, maxVal, debounceMs);
+    }
+  }, [limits, connected, sendServoLimit]);
+
+  const testServoAngle = useCallback((servo, angle) => {
+    const clamped = clampServo(servo.key, angle, limits);
+    setTransitionMs(250);
+    setPose((prev) => ({ ...prev, [servo.key]: clamped }));
+    if (connected) {
+      callTool('self.electron.servo_move', { servo_type: servo.servoType, position: clamped, speed: 400 }, 'test_limit');
+    }
+  }, [limits, connected, callTool]);
+
+  const resetSingleLimit = useCallback((servo) => {
+    if (limitSyncTimersRef.current[servo.servoType]) {
+      clearTimeout(limitSyncTimersRef.current[servo.servoType]);
+      delete limitSyncTimersRef.current[servo.servoType];
+    }
+    const nextLimits = { ...limits, [servo.servoType]: { min: servo.min, max: servo.max } };
+    setLimits(nextLimits);
+    setPose((prev) => clampPose(prev, nextLimits));
+    if (connected) {
+      callTool('self.electron.reset_limits', { servo_type: servo.servoType }, 'reset_limits');
+    }
+  }, [limits, connected, callTool]);
+
+  const resetAllLimits = useCallback(() => {
+    if (!window.confirm(t.resetLimitsConfirm)) return;
+    Object.values(limitSyncTimersRef.current).forEach((timerId) => clearTimeout(timerId));
+    limitSyncTimersRef.current = {};
+    const nextLimits = { ...DEFAULT_SERVO_LIMITS };
+    setLimits(nextLimits);
+    setPose((prev) => clampPose(prev, nextLimits));
+    if (connected) {
+      callTool('self.electron.reset_limits', { servo_type: 'all' }, 'reset_limits');
+    }
+  }, [t.resetLimitsConfirm, connected, callTool]);
 
   const applyTrim = (value) => {
     if (!connected) return;
@@ -510,12 +622,12 @@ export default function ElectronDebugger({ lang = 'zh' }) {
   };
 
   const addMoveFrame = () => {
-    const frame = createMoveFrame(pose);
+    const frame = createMoveFrame(pose, {}, limits);
     setFrames((prev) => [...prev, frame]);
     setSelectedId(frame.id);
   };
   const addOscFrame = () => {
-    const frame = createOscFrame();
+    const frame = createOscFrame(limits);
     setFrames((prev) => [...prev, frame]);
     setSelectedId(frame.id);
   };
@@ -652,7 +764,7 @@ export default function ElectronDebugger({ lang = 'zh' }) {
     if (!connected) { addLog('err', t.logNeedConnect); return; }
     const sharedFrames = normalizeFrames(item);
     if (!sharedFrames) return;
-    const chunks = buildSequenceChunks(sharedFrames);
+    const chunks = buildSequenceChunks(sharedFrames, { limits });
     addLog('sys', t.logSendSeq(sharedFrames.length, chunks.length));
     playFramesLocal(sharedFrames, false);
     for (const chunk of chunks) {
@@ -726,15 +838,22 @@ export default function ElectronDebugger({ lang = 'zh' }) {
           </details>
 
           <div className={styles.servoCard}>
-            <div className={styles.cardTitle}>{t.servos}</div>
-            {SERVOS.map((servo) => (
-              <div key={servo.key} className={styles.servoRow}>
-                <div className={styles.servoLabel}>{pick(lang, servo.label, servo.labelEn)} <code>{servo.short}</code></div>
-                <input className={styles.slider} type="range" min={servo.min} max={servo.max} value={pose[servo.key]} onChange={(e) => updateServo(servo.key, Number(e.target.value))} />
-                <span className={styles.servoVal}>{pose[servo.key]}°</span>
-                <div className={styles.servoDesc}>{pick(lang, servo.desc, servo.descEn)}</div>
-              </div>
-            ))}
+            <div className={`${styles.cardTitle} ${styles.cardTitleBetween}`}>
+              <span>{t.servos}</span>
+              <button type="button" className={styles.btnGhostSm} onClick={() => setTab('calib')}>{t.limitBtn}</button>
+            </div>
+            {SERVOS.map((servo) => {
+              const lim = getServoLimit(servo.key, limits);
+              const val = clampServo(servo.key, pose[servo.key], limits);
+              return (
+                <div key={servo.key} className={styles.servoRow}>
+                  <div className={styles.servoLabel}>{pick(lang, servo.label, servo.labelEn)} <code>{servo.short}</code></div>
+                  <input className={styles.slider} type="range" min={lim.min} max={lim.max} value={val} onChange={(e) => updateServo(servo.key, Number(e.target.value))} />
+                  <span className={styles.servoVal}>{val}°</span>
+                  <div className={styles.servoDesc}>{t.servoRange(lim.min, lim.max)}</div>
+                </div>
+              );
+            })}
           </div>
         </div>
 
@@ -803,6 +922,30 @@ export default function ElectronDebugger({ lang = 'zh' }) {
 
           {tab === 'calib' && (
             <div className={styles.panel}>
+              <div className={styles.cardTitle}>{t.limitsTitle}</div>
+              <p className={styles.muted}>{t.limitsIntro}</p>
+              {connected && limitsUnsupported && <div className={styles.warn}>{t.limitsUnsupported}</div>}
+              <div className={styles.limitList}>
+                {SERVOS.map((servo) => (
+                  <ServoLimitRow
+                    key={servo.key}
+                    servo={servo}
+                    limit={getServoLimit(servo.key, limits)}
+                    lang={lang}
+                    t={t}
+                    onChange={(nextMin, nextMax, opts) => updateServoLimit(servo, nextMin, nextMax, opts)}
+                    onTest={(angle) => testServoAngle(servo, angle)}
+                    onReset={() => resetSingleLimit(servo)}
+                  />
+                ))}
+              </div>
+              <div className={styles.quickRow}>
+                <button className={styles.btnGhost} disabled={!connected} onClick={() => callTool('self.electron.get_limits', {}, 'limits')}>{t.readLimits}</button>
+                <button className={styles.btnGhost} onClick={resetPose}>{t.reset}</button>
+                <button className={styles.btnDanger} onClick={resetAllLimits}>{t.resetLimits}</button>
+              </div>
+
+              <div className={styles.shareDivider} />
               <div className={styles.cardTitle}>{t.trimTitle}</div>
               <p className={styles.muted}>{t.trimIntro}</p>
               <div className={styles.calibRow}>
@@ -851,7 +994,7 @@ export default function ElectronDebugger({ lang = 'zh' }) {
                   </div>
                 ))}
               </div>
-              {selectedFrame && <FrameEditor frame={selectedFrame} onChange={(patch) => updateFrame(selectedFrame.id, patch)} pose={pose} t={t} lang={lang} />}
+              {selectedFrame && <FrameEditor frame={selectedFrame} onChange={(patch) => updateFrame(selectedFrame.id, patch)} pose={pose} limits={limits} t={t} lang={lang} />}
               <div className={styles.ioRow}>
                 <button className={styles.btnGhost} onClick={saveNamed} disabled={!frames.length}>{t.save}</button>
                 <button className={styles.btnGhost} onClick={exportJson} disabled={!frames.length}>{t.exportJson}</button>
@@ -953,20 +1096,156 @@ export default function ElectronDebugger({ lang = 'zh' }) {
   );
 }
 
-function FrameEditor({ frame, onChange, pose, t, lang }) {
+function ServoLimitRow({ servo, limit, lang, t, onChange, onTest, onReset }) {
+  const [minDraft, setMinDraft] = useState(String(limit.min));
+  const [maxDraft, setMaxDraft] = useState(String(limit.max));
+
+  useEffect(() => {
+    setMinDraft(String(limit.min));
+  }, [limit.min]);
+
+  useEffect(() => {
+    setMaxDraft(String(limit.max));
+  }, [limit.max]);
+
+  const commitMinDraft = () => {
+    const parsed = Number(minDraft);
+    const nextMin = Number.isFinite(parsed) ? clamp(Math.round(parsed), 0, limit.max) : limit.min;
+    setMinDraft(String(nextMin));
+    if (nextMin !== limit.min) {
+      onChange(nextMin, limit.max, { send: true });
+    }
+  };
+
+  const commitMaxDraft = () => {
+    const parsed = Number(maxDraft);
+    const nextMax = Number.isFinite(parsed) ? clamp(Math.round(parsed), limit.min, 180) : limit.max;
+    setMaxDraft(String(nextMax));
+    if (nextMax !== limit.max) {
+      onChange(limit.min, nextMax, { send: true });
+    }
+  };
+
+  const stepMin = (delta) => {
+    const nextMin = clamp(limit.min + delta, 0, limit.max);
+    setMinDraft(String(nextMin));
+    onChange(nextMin, limit.max, { send: true, debounceMs: 150 });
+  };
+
+  const stepMax = (delta) => {
+    const nextMax = clamp(limit.max + delta, limit.min, 180);
+    setMaxDraft(String(nextMax));
+    onChange(limit.min, nextMax, { send: true, debounceMs: 150 });
+  };
+
+  const isDefault = limit.min === servo.min && limit.max === servo.max;
+
+  return (
+    <div className={styles.limitRow}>
+      <div className={styles.limitHead}>
+        <div className={styles.limitTitle}>
+          <span>{pick(lang, servo.label, servo.labelEn)}</span>
+          <code>{servo.short}</code>
+          <span className={styles.limitDefaultBadge}>{t.defaultRange(servo.min, servo.max)}</span>
+        </div>
+        <div className={styles.limitActions}>
+          <button type="button" className={styles.btnGhostXs} onClick={() => onTest(limit.min)}>{t.testMin}</button>
+          <button type="button" className={styles.btnGhostXs} onClick={() => onTest(limit.max)}>{t.testMax}</button>
+          <button type="button" className={styles.btnGhostXs} disabled={isDefault} onClick={onReset}>{t.resetOneLimit}</button>
+        </div>
+      </div>
+      <div className={styles.limitControls}>
+        <div className={styles.limitControlBox}>
+          <div className={styles.limitControlHead}>
+            <span>{t.minLimit}</span>
+            <input
+              type="number"
+              min={0}
+              max={limit.max}
+              value={minDraft}
+              aria-label={`${pick(lang, servo.label, servo.labelEn)} ${t.minLimit}`}
+              onChange={(e) => setMinDraft(e.target.value)}
+              onBlur={commitMinDraft}
+              onKeyDown={(e) => { if (e.key === 'Enter') e.currentTarget.blur(); }}
+            />
+          </div>
+          <div className={styles.paramStepper}>
+            <button type="button" onClick={() => stepMin(-1)} aria-label={`${servo.short} min -`}>-</button>
+            <input
+              type="range"
+              min={0}
+              max={180}
+              value={limit.min}
+              aria-label={`${servo.short} min slider`}
+              onChange={(e) => {
+                const nextMin = clamp(Number(e.target.value), 0, limit.max);
+                setMinDraft(String(nextMin));
+                onChange(nextMin, limit.max, { send: false });
+              }}
+              onMouseUp={(e) => onChange(clamp(Number(e.currentTarget.value), 0, limit.max), limit.max, { send: true })}
+              onTouchEnd={(e) => onChange(clamp(Number(e.currentTarget.value), 0, limit.max), limit.max, { send: true })}
+              onKeyUp={(e) => onChange(clamp(Number(e.currentTarget.value), 0, limit.max), limit.max, { send: true })}
+            />
+            <button type="button" onClick={() => stepMin(1)} aria-label={`${servo.short} min +`}>+</button>
+          </div>
+        </div>
+
+        <div className={styles.limitControlBox}>
+          <div className={styles.limitControlHead}>
+            <span>{t.maxLimit}</span>
+            <input
+              type="number"
+              min={limit.min}
+              max={180}
+              value={maxDraft}
+              aria-label={`${pick(lang, servo.label, servo.labelEn)} ${t.maxLimit}`}
+              onChange={(e) => setMaxDraft(e.target.value)}
+              onBlur={commitMaxDraft}
+              onKeyDown={(e) => { if (e.key === 'Enter') e.currentTarget.blur(); }}
+            />
+          </div>
+          <div className={styles.paramStepper}>
+            <button type="button" onClick={() => stepMax(-1)} aria-label={`${servo.short} max -`}>-</button>
+            <input
+              type="range"
+              min={0}
+              max={180}
+              value={limit.max}
+              aria-label={`${servo.short} max slider`}
+              onChange={(e) => {
+                const nextMax = clamp(Number(e.target.value), limit.min, 180);
+                setMaxDraft(String(nextMax));
+                onChange(limit.min, nextMax, { send: false });
+              }}
+              onMouseUp={(e) => onChange(limit.min, clamp(Number(e.currentTarget.value), limit.min, 180), { send: true })}
+              onTouchEnd={(e) => onChange(limit.min, clamp(Number(e.currentTarget.value), limit.min, 180), { send: true })}
+              onKeyUp={(e) => onChange(limit.min, clamp(Number(e.currentTarget.value), limit.min, 180), { send: true })}
+            />
+            <button type="button" onClick={() => stepMax(1)} aria-label={`${servo.short} max +`}>+</button>
+          </div>
+        </div>
+      </div>
+    </div>
+  );
+}
+
+function FrameEditor({ frame, onChange, pose, limits, t, lang }) {
   if (frame.type === 'osc') {
     return (
       <div className={styles.editor}>
         <div className={styles.cardTitle}>{t.oscTitle}</div>
         <p className={styles.muted}>{t.oscIntro}</p>
-        {SERVOS.map((servo) => (
-          <div key={servo.key} className={styles.oscRow}>
-            <span className={styles.oscName}>{pick(lang, servo.label, servo.labelEn)} <code>{servo.short}</code></span>
-            <label>{t.amplitude}<input type="number" min="0" max="90" value={frame.amplitude[servo.key]} onChange={(e) => onChange({ amplitude: { ...frame.amplitude, [servo.key]: clamp(Number(e.target.value), 0, 90) } })} /></label>
-            <label>{t.center}<input type="number" min={servo.min} max={servo.max} value={frame.center[servo.key]} onChange={(e) => onChange({ center: { ...frame.center, [servo.key]: clampServo(servo.key, Number(e.target.value)) } })} /></label>
-            <label>{t.phase}<input type="number" min="0" max="360" value={frame.phase[servo.key]} onChange={(e) => onChange({ phase: { ...frame.phase, [servo.key]: clamp(Number(e.target.value), 0, 360) } })} /></label>
-          </div>
-        ))}
+        {SERVOS.map((servo) => {
+          const lim = getServoLimit(servo.key, limits);
+          return (
+            <div key={servo.key} className={styles.oscRow}>
+              <span className={styles.oscName}>{pick(lang, servo.label, servo.labelEn)} <code>{servo.short}</code></span>
+              <label>{t.amplitude}<input type="number" min="0" max="90" value={frame.amplitude[servo.key]} onChange={(e) => onChange({ amplitude: { ...frame.amplitude, [servo.key]: clamp(Number(e.target.value), 0, 90) } })} /></label>
+              <label>{t.center}<input type="number" min={lim.min} max={lim.max} value={clampServo(servo.key, frame.center[servo.key], limits)} onChange={(e) => onChange({ center: { ...frame.center, [servo.key]: clampServo(servo.key, Number(e.target.value), limits) } })} /></label>
+              <label>{t.phase}<input type="number" min="0" max="360" value={frame.phase[servo.key]} onChange={(e) => onChange({ phase: { ...frame.phase, [servo.key]: clamp(Number(e.target.value), 0, 360) } })} /></label>
+            </div>
+          );
+        })}
         <div className={styles.editRow}>
           <label>{t.period} (ms)<input type="number" min="100" max="3000" value={frame.p} onChange={(e) => onChange({ p: clamp(Number(e.target.value), 100, 3000) })} /></label>
           <label>{t.cycles}<input type="number" min="0.1" max="20" step="0.1" value={frame.c} onChange={(e) => onChange({ c: clamp(Number(e.target.value), 0.1, 20) })} /></label>
@@ -977,14 +1256,17 @@ function FrameEditor({ frame, onChange, pose, t, lang }) {
   }
   return (
     <div className={styles.editor}>
-      <div className={styles.cardTitle}>{t.moveTitle}<button className={styles.btnGhostSm} onClick={() => onChange({ pose: { ...pose } })}>{t.grabPose}</button></div>
+      <div className={styles.cardTitle}>{t.moveTitle}<button className={styles.btnGhostSm} onClick={() => onChange({ pose: clampPose(pose, limits) })}>{t.grabPose}</button></div>
       <div className={styles.editServos}>
-        {SERVOS.map((servo) => (
-          <div key={servo.key} className={styles.editServo}>
-            <label className={styles.check}><input type="checkbox" checked={!!frame.enabled[servo.key]} onChange={(e) => onChange({ enabled: { ...frame.enabled, [servo.key]: e.target.checked } })} />{pick(lang, servo.label, servo.labelEn)}</label>
-            <input type="number" min={servo.min} max={servo.max} value={frame.pose[servo.key]} disabled={!frame.enabled[servo.key]} onChange={(e) => onChange({ pose: { ...frame.pose, [servo.key]: clampServo(servo.key, Number(e.target.value)) } })} />
-          </div>
-        ))}
+        {SERVOS.map((servo) => {
+          const lim = getServoLimit(servo.key, limits);
+          return (
+            <div key={servo.key} className={styles.editServo}>
+              <label className={styles.check}><input type="checkbox" checked={!!frame.enabled[servo.key]} onChange={(e) => onChange({ enabled: { ...frame.enabled, [servo.key]: e.target.checked } })} />{pick(lang, servo.label, servo.labelEn)}</label>
+              <input type="number" min={lim.min} max={lim.max} value={clampServo(servo.key, frame.pose[servo.key], limits)} disabled={!frame.enabled[servo.key]} onChange={(e) => onChange({ pose: { ...frame.pose, [servo.key]: clampServo(servo.key, Number(e.target.value), limits) } })} />
+            </div>
+          );
+        })}
       </div>
       <div className={styles.editRow}>
         <label>{t.moveDuration} (ms)<input type="number" min="100" max="3000" value={frame.v} onChange={(e) => onChange({ v: clamp(Number(e.target.value), 100, 3000) })} /></label>
